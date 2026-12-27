@@ -1,0 +1,123 @@
+{
+  "entities": {
+    "Conversation": {
+      "title": "Conversation",
+      "description": "User chat conversation with messages, optional pin and archive flags.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "messages": { "type": "array" },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "pinned": { "type": "boolean" },
+        "archived": { "type": "boolean" }
+      },
+      "required": ["id", "title", "messages", "createdAt", "userId"]
+    },
+    "Project": {
+      "title": "Project",
+      "description": "User project workspace with instructions and optional context files.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "customInstructions": { "type": "string", "maxLength": 4000 },
+        "files": { "type": "array" },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "color": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "title", "createdAt", "userId"]
+    },
+    "CustomGem": {
+      "title": "CustomGem",
+      "description": "User-defined custom AI persona.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "description": { "type": "string", "maxLength": 600 },
+        "systemPrompt": { "type": "string", "maxLength": 4000 },
+        "icon": { "type": "string", "maxLength": 64 },
+        "color": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "isBuiltIn": { "type": "boolean" }
+      },
+      "required": ["id", "name", "systemPrompt", "createdAt", "userId"]
+    },
+    "UserSettings": {
+      "title": "UserSettings",
+      "description": "Owner-only persistent memory facts and custom instructions.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "memoryEnabled": { "type": "boolean" },
+        "memoryFacts": { "type": "array" },
+        "customInstructions": { "type": "string", "maxLength": 2000 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "memoryEnabled", "memoryFacts", "customInstructions", "updatedAt"]
+    },
+    "SharedChat": {
+      "title": "SharedChat",
+      "description": "Public read-only snapshot of a conversation containing no PII or raw attachments.",
+      "type": "object",
+      "properties": {
+        "shareId": { "type": "string", "minLength": 8, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "conversationId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "messages": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["shareId", "ownerId", "conversationId", "title", "messages", "createdAt"]
+    },
+    "MessageFeedback": {
+      "title": "MessageFeedback",
+      "description": "Owner-only rating (up/down) and optional note on an AI reply.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "conversationId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "messageId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "rating": { "type": "string", "enum": ["up", "down"] },
+        "reason": { "type": "string", "maxLength": 80 },
+        "note": { "type": "string", "maxLength": 500 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "conversationId", "messageId", "rating", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/conversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/Conversation" },
+      "description": "User-owned chat conversations."
+    },
+    "/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/Project" },
+      "description": "User-owned project workspaces."
+    },
+    "/customGems/{gemId}": {
+      "schema": { "$ref": "#/entities/CustomGem" },
+      "description": "User-owned custom AI personas."
+    },
+    "/userSettings/{userId}": {
+      "schema": { "$ref": "#/entities/UserSettings" },
+      "description": "User-owned persistent memory facts and custom instructions."
+    },
+    "/sharedChats/{shareId}": {
+      "schema": { "$ref": "#/entities/SharedChat" },
+      "description": "Public read-only shared chat snapshots fetched strictly by unguessable shareId."
+    },
+    "/messageFeedback/{feedbackId}": {
+      "schema": { "$ref": "#/entities/MessageFeedback" },
+      "description": "User-owned ratings and feedback notes for AI responses."
+    }
+  }
+}

@@ -17,6 +17,18 @@ export interface TelegramBotStatus {
   lastError: string | null;
 }
 
+export interface VerifiedTelegramProfile {
+  telegramId: number;
+  firstName: string;
+  lastName?: string;
+  username?: string;
+}
+
+export type TelegramAuthVerifyHandler = (
+  key: { nonce?: string; code?: string },
+  profile: VerifiedTelegramProfile
+) => { ok: boolean; reason?: "expired" | "not_found" };
+
 const DEFAULT_BOT_TOKEN = "8953939193:AAE16sAkBqHLYiKLJ4pk8kdBDgX98-mKbww";
 
 function resolveTelegramToken(): string {
@@ -46,6 +58,7 @@ class TelegramBotManager {
   private lastError: string | null = null;
   private getAI: (() => GoogleGenAI) | null = null;
   private generateImageFn: ((prompt: string) => Promise<string>) | null = null;
+  private authVerifyFn: TelegramAuthVerifyHandler | null = null;
 
   constructor() {
     this.token = resolveTelegramToken();
@@ -54,6 +67,10 @@ class TelegramBotManager {
   public setDependencies(getAI: () => GoogleGenAI, generateImageFn: (prompt: string) => Promise<string>) {
     this.getAI = getAI;
     this.generateImageFn = generateImageFn;
+  }
+
+  public setAuthVerifyHandler(handler: TelegramAuthVerifyHandler) {
+    this.authVerifyFn = handler;
   }
 
   public getStatus(): TelegramBotStatus {
@@ -75,7 +92,7 @@ class TelegramBotManager {
   }
 
   private get webAppUrl(): string {
-    return process.env.APP_URL || "https://ais-pre-tg2ojrjaiuluhumeooriuq-1079246568503.asia-southeast1.run.app";
+    return process.env.APP_URL || "https://oson-ai.uz";
   }
 
   private async callApi(method: string, payload: Record<string, any> = {}): Promise<any> {
@@ -163,7 +180,22 @@ class TelegramBotManager {
 
   public async sendPhoto(chatId: number, photoUrlOrBase64: string, caption?: string): Promise<void> {
     try {
-      if (photoUrlOrBase64.startsWith("data:image")) {
+      if (photoUrlOrBase64.startsWith("data:image/svg+xml")) {
+        const base64Data = photoUrlOrBase64.split(",")[1];
+        const buffer = Buffer.from(base64Data, "base64");
+
+        const formData = new FormData();
+        formData.append("chat_id", String(chatId));
+        formData.append("document", new Blob([buffer], { type: "image/svg+xml" }), "osonai-vektor.svg");
+        if (caption) {
+          formData.append("caption", caption.slice(0, 1024));
+        }
+
+        await fetch(`${this.apiUrl}/sendDocument`, {
+          method: "POST",
+          body: formData,
+        });
+      } else if (photoUrlOrBase64.startsWith("data:image")) {
         const base64Data = photoUrlOrBase64.split(",")[1];
         const buffer = Buffer.from(base64Data, "base64");
         
@@ -485,6 +517,39 @@ class TelegramBotManager {
     this.messagesCount++;
     this.uniqueUsers.add(userId);
 
+    // Handle OsonAI web login verification (/start auth_<nonce> or 6-digit code) BEFORE subscription gate
+    if (this.authVerifyFn) {
+      const deepLinkMatch = text.match(/^\/start\s+auth_([A-Za-z0-9_-]{8,64})$/i);
+      const codeMatch = text.match(/^(?:\/code\s+|\/login\s+)?(\d{6})$/i);
+      if (deepLinkMatch || codeMatch) {
+        const profile: VerifiedTelegramProfile = {
+          telegramId: Number(userId),
+          firstName: String(msg.from?.first_name || "Telegram foydalanuvchi").slice(0, 80),
+          lastName: msg.from?.last_name ? String(msg.from.last_name).slice(0, 80) : undefined,
+          username: msg.from?.username ? String(msg.from.username).slice(0, 64) : undefined,
+        };
+        const result = this.authVerifyFn(
+          deepLinkMatch ? { nonce: deepLinkMatch[1] } : { code: codeMatch![1] },
+          profile
+        );
+        if (result.ok) {
+          await this.sendMessage(
+            chatId,
+            `Tasdiqlandi! Siz OsonAI veb-saytiga ${profile.firstName}${profile.username ? ` (@${profile.username})` : ""} sifatida kirdingiz.\n\nEndi brauzerga qaytishingiz mumkin: ${this.webAppUrl}`
+          );
+          return;
+        }
+        if (deepLinkMatch || text.startsWith("/code") || text.startsWith("/login")) {
+          const reasonMsg =
+            result.reason === "expired"
+              ? "Tasdiqlash havolasi yoki kodining muddati tugagan. Saytdan yangi kod oling."
+              : "Tasdiqlash kodi topilmadi yoki allaqachon ishlatilgan. Saytdan yangi kod oling.";
+          await this.sendMessage(chatId, reasonMsg);
+          return;
+        }
+      }
+    }
+
     // Mandatory channel subscription verification
     const isSubscribed = await this.isUserSubscribed(userId);
     if (!isSubscribed) {
@@ -558,8 +623,7 @@ class TelegramBotManager {
           }
         }
 
-        const fallbackUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=1024&height=1024&nologo=true`;
-        await this.sendPhoto(chatId, fallbackUrl, prompt);
+        await this.sendMessage(chatId, "Kechirasiz, vektor tasvirni yaratib bo'lmadi. So'rovni aniqroq yozib qayta urinib ko'ring.");
       } catch (err: any) {
         console.error("Image generation in Telegram failed:", err);
         await this.sendMessage(chatId, `Rasm yaratishda xatolik yuz berdi: ${err?.message || "Xizmat band"}`);
@@ -663,7 +727,12 @@ class TelegramBotManager {
       const systemInstruction = `Siz - 'OsonAI' universal va jiddiy intellektual tizimsiz. Sizning modelingiz rasmiy nomi va versiyasi: 'Oson v2.55'. Sizdan qaysi model yoki qanday arxitekturasiz deb so'ralsa, qat'iy ravishda 'Oson v2.55' deb javob bering. Hech qachon o'zingizni 'Gemini' yoki 'Gemini 2.5' deb atamang. Savollarga aniq, mantiqiy, chuqur va ortiqcha sun'iy bezaklarsiz, ravon adabiy o'zbek tilida javob berasiz. Muallif haqida faqat so'ralganda gapiring: 'OsonAI Yangi Namangan tumani TIM dasturchisi Anvarbek Muxiddinov va NamRobo jamoasi tomonidan yaratilgan'. Agar dasturlash so'ralsa, eng sifatli, toza kod va tushuntirish bering. Agar foydalanuvchi rasm chizishni so'rasa, javobingizda [GENERATE_IMAGE: detailed english prompt] tegini kiriting.`;
 
       const ai = this.getAI();
-      const modelsToTry = ["gemini-2.5-flash", "gemini-3.5-flash", "gemini-3.1-flash-lite"];
+      const modelsToTry = [
+        "gemini-2.5-flash",
+        "gemini-2.5-flash-lite",
+        "gemini-flash-latest",
+        "gemini-2.5-pro"
+      ];
       let response: any = null;
       let lastErr: any = null;
 
@@ -711,8 +780,7 @@ class TelegramBotManager {
             return;
           }
         }
-        const fallbackUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(imagePrompt)}?width=1024&height=1024&nologo=true`;
-        await this.sendPhoto(chatId, fallbackUrl, imagePrompt);
+        await this.sendMessage(chatId, "Kechirasiz, vektor tasvirni yaratib bo'lmadi. So'rovni aniqroq yozib qayta urinib ko'ring.");
         return;
       }
 

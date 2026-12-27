@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from "react";
+import { apiUrl } from "./api";
 
 export interface SpeechLanguage {
   code: string;
@@ -604,7 +605,7 @@ export function useSpeechToText(options?: UseSpeechToTextOptions) {
         if (audioBlob.size > 1000) {
           const base64Data = await blobToBase64(audioBlob);
 
-          const response = await fetch("/api/transcribe-audio", {
+          const response = await fetch(apiUrl("/api/transcribe-audio"), {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({

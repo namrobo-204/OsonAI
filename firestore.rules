@@ -1,20 +1,185 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    // Backward-compatible ID check for legacy conversations created before URL routing
+    function isValidLegacyId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9._\\-]+$');
+    }
+
+    function isValidConversation(data) {
+      return data.keys().hasAll(['id', 'title', 'messages', 'createdAt', 'userId']) &&
+        data.keys().hasOnly(['id', 'title', 'messages', 'createdAt', 'updatedAt', 'userId', 'pinned', 'archived']) &&
+        data.id is string && isValidLegacyId(data.id) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        data.messages is list && data.messages.size() <= 500 &&
+        (data.messages.size() == 0 || data.messages[0] is map) &&
+        data.createdAt is string && data.createdAt.size() <= 64 &&
+        (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64)) &&
+        data.userId is string && data.userId == request.auth.uid && data.userId.size() <= 128 &&
+        (!('pinned' in data) || data.pinned is bool) &&
+        (!('archived' in data) || data.archived is bool);
+    }
+
+    function isValidProject(data) {
+      return data.keys().hasAll(['id', 'title', 'createdAt', 'userId']) &&
+        data.keys().hasOnly(['id', 'title', 'description', 'customInstructions', 'files', 'createdAt', 'updatedAt', 'userId', 'color']) &&
+        data.id is string && isValidLegacyId(data.id) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 1000)) &&
+        (!('customInstructions' in data) || (data.customInstructions is string && data.customInstructions.size() <= 4000)) &&
+        (!('files' in data) || (data.files is list && data.files.size() <= 30 && (data.files.size() == 0 || data.files[0] is map))) &&
+        data.createdAt is string && data.createdAt.size() <= 64 &&
+        (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64)) &&
+        data.userId is string && data.userId == request.auth.uid && data.userId.size() <= 128 &&
+        (!('color' in data) || (data.color is string && data.color.size() <= 64));
+    }
+
+    function isValidCustomGem(data) {
+      return data.keys().hasAll(['id', 'name', 'systemPrompt', 'createdAt', 'userId']) &&
+        data.keys().hasOnly(['id', 'name', 'description', 'systemPrompt', 'icon', 'color', 'createdAt', 'updatedAt', 'userId', 'isBuiltIn']) &&
+        data.id is string && isValidLegacyId(data.id) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 600)) &&
+        data.systemPrompt is string && data.systemPrompt.size() <= 4000 &&
+        (!('icon' in data) || (data.icon is string && data.icon.size() <= 64)) &&
+        (!('color' in data) || (data.color is string && data.color.size() <= 64)) &&
+        data.createdAt is string && data.createdAt.size() <= 64 &&
+        (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64)) &&
+        data.userId is string && data.userId == request.auth.uid && data.userId.size() <= 128 &&
+        (!('isBuiltIn' in data) || data.isBuiltIn is bool);
+    }
+
+    function isValidUserSettings(data, userId) {
+      return data.keys().hasAll(['userId', 'memoryEnabled', 'memoryFacts', 'customInstructions', 'updatedAt']) &&
+        data.keys().hasOnly(['userId', 'memoryEnabled', 'memoryFacts', 'customInstructions', 'updatedAt']) &&
+        data.userId is string && data.userId == request.auth.uid && data.userId == userId &&
+        data.memoryEnabled is bool &&
+        data.memoryFacts is list && data.memoryFacts.size() <= 30 &&
+        (data.memoryFacts.size() == 0 || data.memoryFacts[0] is string) &&
+        data.customInstructions is string && data.customInstructions.size() <= 2000 &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidSharedChat(data, shareId) {
+      return data.keys().hasAll(['shareId', 'ownerId', 'conversationId', 'title', 'messages', 'createdAt']) &&
+        data.keys().hasOnly(['shareId', 'ownerId', 'conversationId', 'title', 'messages', 'createdAt']) &&
+        data.shareId is string && isValidId(data.shareId) && data.shareId == shareId && data.shareId.size() >= 8 &&
+        data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128 &&
+        data.conversationId is string && isValidLegacyId(data.conversationId) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        data.messages is list && data.messages.size() >= 1 && data.messages.size() <= 200 &&
+        data.messages[0] is map &&
+        data.createdAt == request.time;
+    }
+
+    function isValidMessageFeedback(data) {
+      return data.keys().hasAll(['userId', 'conversationId', 'messageId', 'rating', 'updatedAt']) &&
+        data.keys().hasOnly(['userId', 'conversationId', 'messageId', 'rating', 'reason', 'note', 'updatedAt']) &&
+        data.userId is string && data.userId == request.auth.uid && data.userId.size() <= 128 &&
+        data.conversationId is string && isValidLegacyId(data.conversationId) &&
+        data.messageId is string && data.messageId.size() >= 1 && data.messageId.size() <= 128 &&
+        data.rating is string && data.rating in ['up', 'down'] &&
+        (!('reason' in data) || (data.reason is string && data.reason.size() <= 80)) &&
+        (!('note' in data) || (data.note is string && data.note.size() <= 500)) &&
+        data.updatedAt == request.time;
+    }
+
+    // Conversations (owner-only)
     match /conversations/{conversationId} {
-      allow read, write, delete: if request.auth != null && (
-        resource == null || resource.data.userId == request.auth.uid
-      );
+      allow get: if isSignedIn() && isValidLegacyId(conversationId) && (existing() == null || existing().userId == request.auth.uid);
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isSignedIn() && isValidLegacyId(conversationId) && isValidConversation(incoming()) && incoming().id == conversationId;
+      allow update: if isSignedIn() && isValidLegacyId(conversationId) && isValidConversation(incoming()) &&
+        existing().userId == request.auth.uid &&
+        incoming().id == existing().id &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'messages', 'updatedAt', 'pinned', 'archived']);
+      allow delete: if isSignedIn() && isValidLegacyId(conversationId) && existing().userId == request.auth.uid;
     }
+
+    // Projects (owner-only)
     match /projects/{projectId} {
-      allow read, write, delete: if request.auth != null && (
-        resource == null || resource.data.userId == request.auth.uid
-      );
+      allow get: if isSignedIn() && isValidLegacyId(projectId) && (existing() == null || existing().userId == request.auth.uid);
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isSignedIn() && isValidLegacyId(projectId) && isValidProject(incoming()) && incoming().id == projectId;
+      allow update: if isSignedIn() && isValidLegacyId(projectId) && isValidProject(incoming()) &&
+        existing().userId == request.auth.uid &&
+        incoming().id == existing().id &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'customInstructions', 'files', 'updatedAt', 'color']);
+      allow delete: if isSignedIn() && isValidLegacyId(projectId) && existing().userId == request.auth.uid;
     }
+
+    // Custom Gems (owner-only)
     match /customGems/{gemId} {
-      allow read, write, delete: if request.auth != null && (
-        resource == null || resource.data.userId == request.auth.uid
-      );
+      allow get: if isSignedIn() && isValidLegacyId(gemId) && (existing() == null || existing().userId == request.auth.uid);
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isSignedIn() && isValidLegacyId(gemId) && isValidCustomGem(incoming()) && incoming().id == gemId;
+      allow update: if isSignedIn() && isValidLegacyId(gemId) && isValidCustomGem(incoming()) &&
+        existing().userId == request.auth.uid &&
+        incoming().id == existing().id &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'systemPrompt', 'icon', 'color', 'updatedAt', 'isBuiltIn']);
+      allow delete: if isSignedIn() && isValidLegacyId(gemId) && existing().userId == request.auth.uid;
+    }
+
+    // User Settings: persistent memory & custom instructions (strictly owner-only)
+    match /userSettings/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+      allow create: if isSignedIn() && isValidId(userId) && request.auth.uid == userId && isValidUserSettings(incoming(), userId);
+      allow update: if isSignedIn() && isValidId(userId) && request.auth.uid == userId &&
+        isValidUserSettings(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['memoryEnabled', 'memoryFacts', 'customInstructions', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    // Shared Chats: public get by unguessable shareId, owner-only list/create/delete, no PII/attachments
+    match /sharedChats/{shareId} {
+      allow get: if isValidId(shareId) && shareId.size() >= 8;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isSignedIn() && isValidId(shareId) && isValidSharedChat(incoming(), shareId);
+      allow update: if false;
+      allow delete: if isSignedIn() && isValidId(shareId) && existing().ownerId == request.auth.uid;
+    }
+
+    // Message Feedback: owner-only ratings and optional notes
+    match /messageFeedback/{feedbackId} {
+      allow get: if isSignedIn() && isValidId(feedbackId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isSignedIn() && isValidId(feedbackId) && isValidMessageFeedback(incoming());
+      allow update: if isSignedIn() && isValidId(feedbackId) && isValidMessageFeedback(incoming()) &&
+        existing().userId == request.auth.uid &&
+        incoming().userId == existing().userId &&
+        incoming().conversationId == existing().conversationId &&
+        incoming().messageId == existing().messageId &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['rating', 'reason', 'note', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(feedbackId) && existing().userId == request.auth.uid;
     }
   }
 }

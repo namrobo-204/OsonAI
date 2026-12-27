@@ -1,0 +1,44 @@
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
+
+# API route proxies (must come BEFORE SPA fallback)
+[[redirects]]
+  from = "/api/chat"
+  to = "/.netlify/functions/chat"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api/auth/telegram/me"
+  to = "/.netlify/functions/telegram-me"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api/auth/telegram/logout"
+  to = "/.netlify/functions/telegram-me"
+  status = 200
+  force = true
+
+# Return clean JSON (instead of index.html) for other unmapped /api/* routes
+[[redirects]]
+  from = "/api/*"
+  to = "/.netlify/functions/api-unavailable"
+  status = 200
+  force = true
+
+# Keep /.netlify/* untouched and serve SPA fallback for all frontend routes
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+[[headers]]
+  for = "/.netlify/functions/*"
+  [headers.values]
+    Cache-Control = "no-store"

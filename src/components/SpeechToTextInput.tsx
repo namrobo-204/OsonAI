@@ -107,14 +107,14 @@ export const SpeechToTextInput: React.FC<SpeechToTextInputProps> = ({
             type="button"
             onClick={onStartRecording}
             disabled={disabled}
-            className={`p-2.5 rounded-2xl transition cursor-pointer shrink-0 group relative ${
+            className={`p-2.5 rounded-full transition-colors cursor-pointer shrink-0 active:scale-95 ${
               theme === "light"
-                ? "hover:bg-[#e1e5ea] text-slate-600 hover:text-cyan-600"
-                : "hover:bg-[#252b47] text-slate-400 hover:text-cyan-400"
+                ? "hover:bg-slate-900/[0.06] text-slate-500 hover:text-slate-900"
+                : "hover:bg-white/[0.08] text-slate-400 hover:text-slate-100"
             } ${disabled ? "opacity-40 cursor-not-allowed" : ""}`}
             title="Ovozli kiritish (Speech-to-Text: Gapirib yozing)"
           >
-            <Mic className="h-5 w-5 transition-transform group-hover:scale-110" />
+            <Mic className="h-[18px] w-[18px]" />
             <span className="sr-only">Ovozli kiritish</span>
           </button>
 
@@ -123,12 +123,12 @@ export const SpeechToTextInput: React.FC<SpeechToTextInputProps> = ({
             type="button"
             onClick={() => setIsSettingsOpen(true)}
             disabled={disabled}
-            className={`p-1.5 rounded-xl transition cursor-pointer shrink-0 ${
+            className={`p-2 rounded-full transition-colors cursor-pointer shrink-0 active:scale-95 ${
               theme === "light"
-                ? "hover:bg-[#e1e5ea] text-slate-400 hover:text-cyan-600"
-                : "hover:bg-[#252b47] text-slate-500 hover:text-cyan-400"
+                ? "hover:bg-slate-900/[0.06] text-slate-400 hover:text-slate-700"
+                : "hover:bg-white/[0.08] text-slate-500 hover:text-slate-200"
             } ${disabled ? "opacity-40 cursor-not-allowed" : ""}`}
-            title="Mikrofon va sezgirlik sozlamalari (Kirish qurilmasi, Gain, Threshold)"
+            title="Mikrofon va sezgirlik sozlamalari"
           >
             <Sliders className="h-3.5 w-3.5" />
             <span className="sr-only">Mikrofon sozlamalari</span>
@@ -182,11 +182,8 @@ export const SpeechToTextInput: React.FC<SpeechToTextInputProps> = ({
           initial={{ opacity: 0, y: 6 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: 6 }}
-          className={`w-full flex flex-col gap-2 p-2 rounded-2xl border transition-all ${
-            theme === "light"
-              ? "bg-white/95 border-cyan-400/60 shadow-md"
-              : "bg-[#141727]/95 border-cyan-500/40 shadow-xl"
-          }`}
+          transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+          className="w-full flex flex-col gap-2.5 p-3 rounded-[26px] soft-composer"
         >
           {/* Top Control Bar: Recording indicator, timer, visualizer, language selector & actions */}
           <div className="flex items-center justify-between gap-2 flex-wrap sm:flex-nowrap">
